@@ -4,12 +4,18 @@ import com.aerevox.economy.AerevoxEconomy;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
+
+import java.io.File;
+import java.io.IOException;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class EconomyManager {
 
@@ -17,15 +23,30 @@ public class EconomyManager {
     private final Map<String, PriceRange> itemPrices;
     private long lastPriceAdjustment;
     
+    // Player account data
+    private final Map<UUID, PlayerAccount> playerAccounts;
+    private final File playerDataFolder;
+    
     public EconomyManager(AerevoxEconomy plugin) {
         this.plugin = plugin;
         this.itemPrices = new HashMap<>();
+        this.playerAccounts = new ConcurrentHashMap<>();
+        
+        // Set up player data folder
+        this.playerDataFolder = new File(plugin.getDataFolder(), "playerdata");
+        if (!playerDataFolder.exists()) {
+            playerDataFolder.mkdirs();
+        }
+        
+        plugin.getLogger().info("EconomyManager: Starting initialization...");
         
         // Load price data from price book
         loadPriceBook();
         
         // Load last price adjustment time
         this.lastPriceAdjustment = plugin.getConfigManager().getPriceBookConfig().getLong("last_update", System.currentTimeMillis());
+        
+        plugin.getLogger().info("EconomyManager: Initialization complete. Loaded " + itemPrices.size() + " items from price book.");
     }
     
     /**
@@ -50,7 +71,28 @@ public class EconomyManager {
                     }
                 }
             }
+            
+            plugin.getLogger().info("Loaded " + itemPrices.size() + " items from price book");
+        } else {
+            plugin.getLogger().warning("No categories found in price book configuration");
         }
+    }
+    
+    /**
+     * Check if the price book is properly loaded
+     * @return true if price book has items, false otherwise
+     */
+    public boolean isPriceBookLoaded() {
+        return !itemPrices.isEmpty();
+    }
+    
+    /**
+     * Reload the price book from configuration
+     */
+    public void reloadPriceBook() {
+        itemPrices.clear();
+        loadPriceBook();
+        plugin.getLogger().info("Price book reloaded with " + itemPrices.size() + " items");
     }
     
     /**
@@ -59,6 +101,11 @@ public class EconomyManager {
     public void saveAllData() {
         // Save currency data
         plugin.getCurrencyManager().savePlayerBalances();
+        
+        // Save all player accounts
+        for (UUID playerId : playerAccounts.keySet()) {
+            savePlayerData(playerId);
+        }
         
         // Save price book data if needed
         plugin.getConfigManager().savePriceBookConfig();
@@ -189,9 +236,38 @@ public class EconomyManager {
                 return ((price - range.getMaxPrice()) / range.getMaxPrice()) * 100;
             }
         }
-        return 0; // Within range or item not found
+        return 0; // Or throw an exception if item not found
     }
-    
+
+    /**
+     * Get a map of all material prices.
+     * The keys are Materials and values are their PriceRange.
+     *
+     * @return A map of Material to PriceRange.
+     */
+    public Map<Material, PriceRange> getMaterialPrices() {
+        Map<Material, PriceRange> materialPricesMap = new HashMap<>();
+        for (Map.Entry<String, PriceRange> entry : this.itemPrices.entrySet()) {
+            String key = entry.getKey();
+            Material material = null;
+            
+            // Gestion spéciale pour les spawners
+            if (key.endsWith("_SPAWNER")) {
+                material = Material.SPAWNER;
+            } else {
+                material = Material.matchMaterial(key);
+            }
+            
+            if (material != null) {
+                materialPricesMap.put(material, entry.getValue());
+            } else {
+                // Optionally log a warning if a material key couldn't be matched
+                plugin.getLogger().warning("Could not match material for key: " + key + " in EconomyManager.getMaterialPrices()");
+            }
+        }
+        return materialPricesMap;
+    }
+
     /**
      * Calculate transaction tax based on transaction value
      * @param value Transaction value
@@ -240,6 +316,119 @@ public class EconomyManager {
         
         public boolean isInRange(double price) {
             return price >= minPrice && price <= maxPrice;
+        }
+    }
+    
+    /**
+     * Check if a player has an economy account
+     * @param playerId UUID of the player
+     * @return true if the player has an account, false otherwise
+     */
+    public boolean hasAccount(UUID playerId) {
+        return playerAccounts.containsKey(playerId) || new File(playerDataFolder, playerId.toString() + ".yml").exists();
+    }
+    
+    /**
+     * Create a new economy account for a player
+     * @param playerId UUID of the player
+     * @return true if account was created, false if it already exists
+     */
+    public boolean createAccount(UUID playerId) {
+        if (hasAccount(playerId)) {
+            return false;
+        }
+        
+        PlayerAccount account = new PlayerAccount(playerId);
+        playerAccounts.put(playerId, account);
+        savePlayerData(playerId);
+        return true;
+    }
+    
+    /**
+     * Load player economy data from file
+     * @param playerId UUID of the player
+     * @return true if data was loaded successfully, false otherwise
+     */
+    public boolean loadPlayerData(UUID playerId) {
+        File playerFile = new File(playerDataFolder, playerId.toString() + ".yml");
+        
+        if (!playerFile.exists()) {
+            // Create new account if it doesn't exist
+            return createAccount(playerId);
+        }
+        
+        try {
+            
+            // Create player account if not in memory
+            if (!playerAccounts.containsKey(playerId)) {
+                playerAccounts.put(playerId, new PlayerAccount(playerId));
+            }
+            
+            
+            // Load transaction history and other data if needed
+            // For now, we just ensure the account exists
+            
+            return true;
+        } catch (Exception e) {
+            plugin.getLogger().severe("Failed to load player data for " + playerId + ": " + e.getMessage());
+            e.printStackTrace();
+            return false;
+        }
+    }
+    
+    /**
+     * Save player economy data to file
+     * @param playerId UUID of the player
+     * @return true if data was saved successfully, false otherwise
+     */
+    public boolean savePlayerData(UUID playerId) {
+        if (!playerAccounts.containsKey(playerId)) {
+            return false;
+        }
+        
+        File playerFile = new File(playerDataFolder, playerId.toString() + ".yml");
+        
+        try {
+            FileConfiguration config = new YamlConfiguration();
+            
+            // Save basic account info
+            config.set("uuid", playerId.toString());
+            config.set("last_updated", System.currentTimeMillis());
+            
+            // Save transaction history and other data if needed
+            // For now, we just save basic info
+            
+            config.save(playerFile);
+            return true;
+        } catch (IOException e) {
+            plugin.getLogger().severe("Failed to save player data for " + playerId + ": " + e.getMessage());
+            e.printStackTrace();
+            return false;
+        }
+    }
+    
+    /**
+     * Class to store player account data
+     */
+    public static class PlayerAccount {
+        private final UUID playerId;
+        private final Map<String, Object> metadata;
+        
+        public PlayerAccount(UUID playerId) {
+            this.playerId = playerId;
+            this.metadata = new HashMap<>();
+        }
+        
+        public UUID getPlayerId() {
+            return playerId;
+        }
+        
+        public void setMetadata(String key, Object value) {
+            metadata.put(key, value);
+        }
+        
+        public Object getMetadata(String key) {
+            return metadata.get(key);
         }
     }
 }

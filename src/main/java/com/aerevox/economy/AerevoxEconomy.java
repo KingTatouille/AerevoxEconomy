@@ -1,12 +1,14 @@
 package com.aerevox.economy;
 
 // Plugin commands
+import com.aerevox.economy.commands.AdminCommand;
 import com.aerevox.economy.commands.MarketCommand;
 import com.aerevox.economy.commands.TradeCommand;
 import com.aerevox.economy.commands.WanderingMerchantCommand;
 
 // Managers
 import com.aerevox.economy.config.ConfigManager;
+import com.aerevox.economy.discord.DiscordManager;
 import com.aerevox.economy.economy.CurrencyManager;
 import com.aerevox.economy.economy.EconomyManager;
 import com.aerevox.economy.gui.GUIManager;
@@ -19,10 +21,7 @@ import com.aerevox.economy.market.WanderingMerchantManager;
 import com.aerevox.economy.utils.MessageManager;
 
 // Bukkit imports
-import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.configuration.file.FileConfiguration;
-import java.util.logging.Logger;
 
 public class AerevoxEconomy extends JavaPlugin {
 
@@ -37,6 +36,7 @@ public class AerevoxEconomy extends JavaPlugin {
     private TerritorialMarketManager territorialMarketManager;
     private WanderingMerchantManager wanderingMerchantManager;
     private GUIManager guiManager;
+    private DiscordManager discordManager;
 
     @Override
     public void onEnable() {
@@ -53,6 +53,7 @@ public class AerevoxEconomy extends JavaPlugin {
         territorialMarketManager = new TerritorialMarketManager(this);
         wanderingMerchantManager = new WanderingMerchantManager(this);
         guiManager = new GUIManager(this);
+        discordManager = new DiscordManager(this);
         
         registerCommands();
         
@@ -91,6 +92,13 @@ public class AerevoxEconomy extends JavaPlugin {
             } else {
                 super.getLogger().warning("Could not register merchant command - command not found in plugin.yml");
             }
+            
+            if (getCommand("aerevoxeconomy") != null) {
+                getCommand("aerevoxeconomy").setExecutor(new AdminCommand(this));
+                super.getLogger().info("Registered admin command");
+            } else {
+                super.getLogger().warning("Could not register admin command - command not found in plugin.yml");
+            }
         } catch (Exception e) {
             super.getLogger().severe("Failed to register commands: " + e.getMessage());
             e.printStackTrace();
@@ -99,6 +107,19 @@ public class AerevoxEconomy extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // Sauvegarder explicitement les fichiers de configuration
+        if (configManager != null) {
+            try {
+                configManager.saveConfig();
+                configManager.saveMessagesConfig();
+                configManager.savePriceBookConfig();
+                configManager.saveDataConfig();
+                super.getLogger().info("Configurations sauvegardées avec succès!");
+            } catch (Exception e) {
+                super.getLogger().severe("Erreur lors de la sauvegarde des configurations: " + e.getMessage());
+            }
+        }
+        
         // Save all data before shutdown
         if (economyManager != null) {
             try {
@@ -136,6 +157,15 @@ public class AerevoxEconomy extends JavaPlugin {
             }
         }
         
+        // Fermer la connexion Discord
+        if (discordManager != null) {
+            try {
+                discordManager.shutdown();
+            } catch (Exception e) {
+                super.getLogger().warning("Could not shutdown Discord connection: " + e.getMessage());
+            }
+        }
+        
         super.getLogger().info("AerevoxEconomy a été désactivé avec succès!");
     }
     
@@ -143,12 +173,20 @@ public class AerevoxEconomy extends JavaPlugin {
         // Start wandering merchant task if the method exists
         if (wanderingMerchantManager != null) {
             try {
-                // Check if method exists and call it
-                if (wanderingMerchantManager.getClass().getMethod("startWanderingMerchantTask") != null) {
-                    wanderingMerchantManager.startWanderingMerchantTask();
-                }
+                // Add a delay to ensure EconomyManager is fully initialized
+                getServer().getScheduler().runTaskLater(this, () -> {
+                    try {
+                        // Check if method exists and call it
+                        if (wanderingMerchantManager.getClass().getMethod("startWanderingMerchantTask") != null) {
+                            wanderingMerchantManager.startWanderingMerchantTask();
+                            super.getLogger().info("Wandering merchant task started successfully");
+                        }
+                    } catch (Exception e) {
+                        super.getLogger().warning("Could not start wandering merchant task: " + e.getMessage());
+                    }
+                }, 20L * 5L); // 5 second delay
             } catch (Exception e) {
-                super.getLogger().warning("Could not start wandering merchant task: " + e.getMessage());
+                super.getLogger().warning("Could not schedule wandering merchant task: " + e.getMessage());
             }
         }
         
@@ -214,5 +252,9 @@ public class AerevoxEconomy extends JavaPlugin {
     
     public GUIManager getGUIManager() {
         return guiManager;
+    }
+    
+    public DiscordManager getDiscordManager() {
+        return discordManager;
     }
 }

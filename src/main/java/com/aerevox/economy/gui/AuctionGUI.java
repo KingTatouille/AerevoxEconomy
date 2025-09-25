@@ -62,24 +62,54 @@ public class AuctionGUI implements GUIManager.GUI {
      * Initialize the GUI with default items
      */
     private void initializeGUI() {
-        // Set up the GUI layout
-        setupBorders();
-        
-        // Add navigation buttons
-        setupNavigationButtons();
-        
-        // Display auctions based on current mode
+        // Clear existing auction items from display slots first
+        for (int slot : AUCTION_SLOTS) {
+            inventory.setItem(slot, null);
+        }
+        slotToAuctionId.clear();
+
+        // Determine which auctions to show and calculate totalPages
+        List<AuctionManager.Auction> auctionsToDisplayOnPage;
+        List<AuctionManager.Auction> fullListOfAuctions;
+
         switch (currentMode) {
             case ALL:
-                displayAllAuctions();
+                fullListOfAuctions = plugin.getAuctionManager().getAllAuctions();
+                // Optionally, sort allActiveAuctions here, e.g., by time remaining or item name
+                // java.util.Collections.sort(fullListOfAuctions, java.util.Comparator.comparingLong(AuctionManager.Auction::getEndTime));
                 break;
             case MY_AUCTIONS:
-                displayMyAuctions();
+                fullListOfAuctions = plugin.getAuctionManager().getPlayerAuctions(player.getUniqueId());
                 break;
             case MY_BIDS:
-                displayMyBids();
+                fullListOfAuctions = plugin.getAuctionManager().getAuctionsWithPlayerBids(player.getUniqueId());
                 break;
+            default:
+                 fullListOfAuctions = new ArrayList<>();
         }
+
+        this.totalPages = (int) Math.ceil((double) fullListOfAuctions.size() / AUCTION_SLOTS.length);
+        if (this.totalPages < 1) this.totalPages = 1;
+        
+        // Adjust currentPage if it's out of new bounds (e.g., items were removed)
+        if (this.currentPage >= this.totalPages) this.currentPage = this.totalPages - 1;
+        if (this.currentPage < 0) this.currentPage = 0;
+
+        int startIndex = this.currentPage * AUCTION_SLOTS.length;
+        int endIndex = Math.min(startIndex + AUCTION_SLOTS.length, fullListOfAuctions.size());
+        
+        if (startIndex >= fullListOfAuctions.size() || startIndex > endIndex) { // Handle case where startIndex is out of bounds or list is empty
+            auctionsToDisplayOnPage = new ArrayList<>();
+        } else {
+            auctionsToDisplayOnPage = fullListOfAuctions.subList(startIndex, endIndex);
+        }
+
+        // Set up the GUI layout (borders, static buttons)
+        setupBorders();
+        setupNavigationButtons(); // Now uses the correctly set totalPages and currentPage
+
+        // Display the selected auctions for the current page
+        displayAuctions(auctionsToDisplayOnPage);
     }
     
     /**
@@ -162,58 +192,11 @@ public class AuctionGUI implements GUIManager.GUI {
                 backLore));
     }
     
-    /**
-     * Display all active auctions
-     */
-    private void displayAllAuctions() {
-        // Clear existing auctions
-        for (int slot : AUCTION_SLOTS) {
-            inventory.setItem(slot, null);
-        }
-        slotToAuctionId.clear();
-        
-        // Get auctions for the current page
-        List<AuctionManager.Auction> auctions = plugin.getAuctionManager().getActiveAuctions(currentPage, AUCTION_SLOTS.length);
-        totalPages = (int) Math.ceil(plugin.getAuctionManager().getTotalActiveAuctions() / (double) AUCTION_SLOTS.length);
-        if (totalPages < 1) totalPages = 1;
-        
-        // Display auctions
-        displayAuctions(auctions);
-    }
     
-    /**
-     * Display the player's own auctions
-     */
-    private void displayMyAuctions() {
-        // Clear existing auctions
-        for (int slot : AUCTION_SLOTS) {
-            inventory.setItem(slot, null);
-        }
-        slotToAuctionId.clear();
-        
-        // Get player's auctions
-        List<AuctionManager.Auction> auctions = plugin.getAuctionManager().getPlayerAuctions(player.getUniqueId());
-        
-        // Display auctions
-        displayAuctions(auctions);
-    }
     
-    /**
-     * Display auctions the player has bid on
-     */
-    private void displayMyBids() {
-        // Clear existing auctions
-        for (int slot : AUCTION_SLOTS) {
-            inventory.setItem(slot, null);
-        }
-        slotToAuctionId.clear();
-        
-        // Get auctions the player has bid on
-        List<AuctionManager.Auction> auctions = plugin.getAuctionManager().getAuctionsWithPlayerBids(player.getUniqueId());
-        
-        // Display auctions
-        displayAuctions(auctions);
-    }
+    
+    
+    
     
     /**
      * Display a list of auctions in the GUI
@@ -246,12 +229,12 @@ public class AuctionGUI implements GUIManager.GUI {
                 String symbol = plugin.getConfigManager().getConfig().getString("currency.primary.symbol", "u26a1");
                 String currency = plugin.getConfigManager().getConfig().getString("currency.primary.name", "u00c9clats");
                 
-                if (auction.getHighestBid() > 0) {
+                if (auction.getHighestBidderId() != null && auction.getCurrentPrice() > 0) {
                     String bidderName = Bukkit.getOfflinePlayer(auction.getHighestBidderId()).getName();
                     if (bidderName == null) bidderName = "Unknown";
                     
                     lore.add(plugin.getMessageManager().getMessage("auction.gui.current_bid", 
-                            Map.of("price", plugin.getCurrencyManager().formatCurrency(auction.getHighestBid()), 
+                            Map.of("price", plugin.getCurrencyManager().formatCurrency(auction.getCurrentPrice()), 
                                   "currency", currency,
                                   "symbol", symbol,
                                   "bidder", bidderName)));
@@ -360,8 +343,20 @@ public class AuctionGUI implements GUIManager.GUI {
                 player.closeInventory();
                 
                 // Calculate minimum bid
-                double minBid = auction.getHighestBid() > 0 ? 
-                        auction.getHighestBid() * 1.1 : auction.getStartingPrice();
+                double minBid;
+                if (auction.getHighestBidderId() != null && auction.getCurrentPrice() > 0) {
+                    // If there's an existing bid, the next bid should be higher.
+                    // Suggesting 10% more than the current price.
+                    minBid = auction.getCurrentPrice() * 1.1;
+                } else {
+                    // If no bids yet, the bid must be at least the starting price.
+                    minBid = auction.getStartingPrice();
+                }
+                // Ensure minBid is at least a very small positive value if starting price was 0 or less.
+                if (minBid <= 0) {
+                    // This could be configurable or based on currency's smallest denomination.
+                    minBid = 0.01; 
+                }
                 
                 Map<String, String> placeholders = plugin.getMessageManager().createPlaceholderMap();
                 placeholders.put("id", auctionId.toString());

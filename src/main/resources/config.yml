@@ -1,0 +1,112 @@
+# Configuration principale du système économique Aerevox
+
+# Paramètres des devises
+currency:
+  # Monnaie principale (Drachmes)
+  primary:
+    name: "Drachmes"
+    symbol: "🪙"
+    starting_amount: 1000
+    # Taux de conversion entre devises (1 Gemme = X Drachmes)
+    conversion_rate: 10000
+    # Fluctuation du taux (en pourcentage)
+    rate_fluctuation: 5
+
+  # Monnaie premium (Gemmes)
+  premium:
+    name: "Gemmes"
+    symbol: "💎"
+    starting_amount: 0
+
+# Paramètres du marché
+market:
+  # Taxes sur les transactions (en pourcentage)
+  transaction_tax:
+    min: 1
+    max: 5
+
+  # Durée des enchères (en heures)
+  auction_duration:
+    min: 12
+    max: 48
+
+  # Fréquence de renouvellement des offres du marché ambulant (en heures)
+  wandering_merchant_refresh: 24
+
+  # Probabilité d'apparition d'objets rares dans le marché ambulant (en pourcentage)
+  rare_item_chance: 7
+
+  # Bonus de prix pour les ventes du marché ambulant (en pourcentage)
+  premium_sale_bonus: 15
+
+  # Configuration du marchand ambulant
+  wandering_merchant:
+    # Nombre minimum d'offres
+    min_offers: 3
+    # Nombre maximum d'offres
+    max_offers: 6
+    # Durée de visite minimale (en minutes)
+    min_visit_duration: 30
+    # Durée de visite maximale (en minutes)
+    max_visit_duration: 120
+
+# Paramètres des territoires marchands
+territorial_market:
+  # Niveaux des marchés territoriaux
+  levels:
+    1:
+      personal_slots: 1
+      community_slots: 1
+      visibility: "local"
+    2:
+      personal_slots: 1
+      community_slots: 2
+      visibility: "command"
+    3:
+      personal_slots: 2
+      community_slots: 3
+      visibility: "priority"
+    4:
+      personal_slots: 2
+      community_slots: 5
+      visibility: "boosted"
+
+# Paramètres d'équilibrage économique
+balance:
+  # Fréquence d'ajustement des prix de référence (en jours)
+  price_adjustment_frequency: 7
+
+  # Pénalités pour pratiques déloyales
+  unfair_practice_penalty: 1000
+
+# Paramètres de référence des prix
+price_reference:
+  # Prix de référence pour certains items (en Drachmes)
+  cow_spawner: 500000
+  diamond: 5000
+  netherite_ingot: 50000
+  elytra: 750000
+
+# Paramètres des notifications
+notifications:
+  # Activer les notifications du marché ambulant
+  wandering_merchant: true
+  # Activer les notifications d'enchères
+  auction: true
+  # Activer les notifications de ventes
+  sales: true
+
+# Paramètres de l'intégration Discord
+discord:
+  # Activer l'intégration Discord
+  enabled: false
+  # Token du bot Discord (à configurer)
+  token: ""
+  # Canaux Discord pour les notifications
+  channels:
+    # Canal pour les notifications d'enchères
+    auction: ""
+    # Canal pour les notifications du marchand itinérant
+    merchant: ""
+    # Canal pour les notifications générales
+    general: ""

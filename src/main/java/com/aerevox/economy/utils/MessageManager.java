@@ -2,6 +2,7 @@ package com.aerevox.economy.utils;
 
 import com.aerevox.economy.AerevoxEconomy;
 import org.bukkit.ChatColor;
+import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 
@@ -66,6 +67,27 @@ public class MessageManager {
     public void sendMessage(Player player, String path, Map<String, String> placeholders) {
         String prefix = getMessage("general.prefix");
         player.sendMessage(prefix + getMessage(path, placeholders));
+    }
+    
+    /**
+     * Send a message to a command sender (can be player or console)
+     * @param sender CommandSender to send the message to
+     * @param path Path to the message in the config
+     */
+    public void sendMessage(CommandSender sender, String path) {
+        String prefix = getMessage("general.prefix");
+        sender.sendMessage(prefix + getMessage(path));
+    }
+    
+    /**
+     * Send a message with placeholders to a command sender (can be player or console)
+     * @param sender CommandSender to send the message to
+     * @param path Path to the message in the config
+     * @param placeholders Map of placeholders and their values
+     */
+    public void sendMessage(CommandSender sender, String path, Map<String, String> placeholders) {
+        String prefix = getMessage("general.prefix");
+        sender.sendMessage(prefix + getMessage(path, placeholders));
     }
     
     /**

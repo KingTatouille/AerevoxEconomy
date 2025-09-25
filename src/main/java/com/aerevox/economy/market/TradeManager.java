@@ -140,7 +140,52 @@ public class TradeManager {
         
         return true;
     }
+
+    /**
+     * Deny a trade request
+     * @param denier Player denying the request
+     * @param sender Player who sent the request
+     * @return true if request was denied, false otherwise
+     */
+    public boolean denyTradeRequest(Player denier, Player sender) {
+        // Find the request. pendingRequests should be keyed by the SENDER's UUID.
+        TradeRequest request = pendingRequests.get(sender.getUniqueId());
+
+        // Check if the request exists and is indeed for the 'denier'
+        if (request == null || !request.getReceiverId().equals(denier.getUniqueId())) {
+            plugin.getMessageManager().sendMessage(denier, "&cVous n'avez aucune demande de troc en attente de la part de " + sender.getName() + ".");
+            return false;
+        }
+
+        // Remove the pending request
+        pendingRequests.remove(sender.getUniqueId());
+
+        // Notify denier
+        Map<String, String> placeholders = plugin.getMessageManager().createPlaceholderMap();
+        placeholders.put("player", sender.getName());
+        plugin.getMessageManager().sendMessage(denier, "market.trade.request_denied_feedback", placeholders); // TODO: Ensure this message key exists in your messages.yml
+
+        // Notify sender if they are online
+        Player senderOnline = Bukkit.getPlayer(sender.getUniqueId());
+        if (senderOnline != null && senderOnline.isOnline()) {
+            placeholders = plugin.getMessageManager().createPlaceholderMap();
+            placeholders.put("player", denier.getName());
+            plugin.getMessageManager().sendMessage(senderOnline, "market.trade.request_denied_notification", placeholders); // TODO: Ensure this message key exists in your messages.yml
+        }
+
+        return true;
+    }
     
+    /**
+     * Get an active trade by player ID.
+     * This is used by the TradeGUI to retrieve the trade details.
+     * @param playerId UUID of the player involved in the trade.
+     * @return The Trade object if the player is in an active trade, null otherwise.
+     */
+    public Trade getTrade(UUID playerId) {
+        return activeTrades.get(playerId);
+    }
+
     /**
      * Add an item to a trade
      * @param player Player adding the item

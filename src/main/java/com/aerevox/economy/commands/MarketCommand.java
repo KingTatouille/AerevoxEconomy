@@ -1,7 +1,6 @@
 package com.aerevox.economy.commands;
 
 import com.aerevox.economy.AerevoxEconomy;
-import com.aerevox.economy.market.MarketManager;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -60,6 +59,7 @@ public class MarketCommand implements CommandExecutor, TabCompleter {
             case "stats":
                 return handleStatsCommand(player, Arrays.copyOfRange(args, 1, args.length));
             case "land":
+                // Pass all args after "land" to the handler
                 return handleLandCommand(player, Arrays.copyOfRange(args, 1, args.length));
             case "auction":
                 return handleAuctionCommand(player, Arrays.copyOfRange(args, 1, args.length));
@@ -73,8 +73,8 @@ public class MarketCommand implements CommandExecutor, TabCompleter {
      * Handle the /market open command
      */
     private boolean handleOpenCommand(Player player, String[] args) {
-        // This would typically open the market GUI
-        // For now, just send a message
+        // Open the market GUI
+        plugin.getGUIManager().openMarketGUI(player);
         plugin.getMessageManager().sendMessage(player, "market.gui.opened");
         return true;
     }
@@ -97,7 +97,7 @@ public class MarketCommand implements CommandExecutor, TabCompleter {
                 return false;
             }
             
-            boolean success = plugin.getMarketManager().createListing(player, item, price);
+            boolean success = (plugin.getMarketManager().createListing(player, item, price) != null);
             return success;
         } catch (NumberFormatException e) {
             plugin.getMessageManager().sendMessage(player, "market.sell.invalid_price");
@@ -147,16 +147,26 @@ public class MarketCommand implements CommandExecutor, TabCompleter {
      * Handle the /market boost command
      */
     private boolean handleBoostCommand(Player player, String[] args) {
-        if (args.length < 1) {
+        if (args.length < 2) { // Expecting <listingId> <hours>
             plugin.getMessageManager().sendMessage(player, "market.boost.usage");
             return false;
         }
         
         try {
             UUID listingId = UUID.fromString(args[0]);
-            boolean success = plugin.getMarketManager().boostListing(player, listingId);
+            int hours = Integer.parseInt(args[1]);
+            
+            if (hours <= 0) {
+                plugin.getMessageManager().sendMessage(player, "market.boost.invalid_hours");
+                return false;
+            }
+            
+            boolean success = plugin.getMarketManager().boostListing(player, listingId, hours);
             return success;
-        } catch (IllegalArgumentException e) {
+        } catch (NumberFormatException e) { // Covers Integer parsing for hours
+            plugin.getMessageManager().sendMessage(player, "market.boost.invalid_hours_format");
+            return false;
+        } catch (IllegalArgumentException e) { // Covers UUID parsing
             plugin.getMessageManager().sendMessage(player, "market.boost.invalid_id");
             return false;
         }
@@ -193,26 +203,35 @@ public class MarketCommand implements CommandExecutor, TabCompleter {
      * Handle the /market land command
      */
     private boolean handleLandCommand(Player player, String[] args) {
-        if (args.length == 0) {
-            // Open territorial market GUI
-            plugin.getMessageManager().sendMessage(player, "market.land.opened");
-            return true;
+        // args here are the arguments *after* "land"
+        if (args.length < 1) { // Not enough for a sub-sub-command like "create"
+            plugin.getMessageManager().sendMessage(player, "market.land.usage");
+            return false;
         }
         
-        String subCommand = args[0].toLowerCase();
+        String landSubCommand = args[0].toLowerCase(); // This is "create", "upgrade", etc.
         
-        switch (subCommand) {
+        switch (landSubCommand) {
             case "create":
-                if (args.length < 2) {
-                    plugin.getMessageManager().sendMessage(player, "market.land.create.usage");
+                // Command: /market land create <territoryId> <marketName>
+                // args for handleLandCommand: ["create", "territoryIdString", "marketName"]
+                // So, args.length should be 3 for this case.
+                if (args.length < 3) { 
+                    plugin.getMessageManager().sendMessage(player, "market.land.create.usage"); // Usage: /market land create <territoryId> <name>
                     return false;
                 }
-                String name = String.join(" ", Arrays.copyOfRange(args, 1, args.length));
-                // This would typically get the territory ID from the player's location
-                // For now, just use a random UUID
-                UUID territoryId = UUID.randomUUID();
-                boolean success = plugin.getTerritorialMarketManager().createMarket(player, territoryId, name);
-                return success;
+                
+                String territoryIdString = args[1];
+                String marketName = args[2]; // Or String.join(" ", Arrays.copyOfRange(args, 2, args.length)) if name can have spaces
+                
+                try {
+                    UUID territoryId = UUID.fromString(territoryIdString);
+                    boolean success = plugin.getTerritorialMarketManager().createMarket(player, territoryId, marketName);
+                    return success;
+                } catch (IllegalArgumentException e) { // Catches UUID.fromString errors
+                    plugin.getMessageManager().sendMessage(player, "market.land.create.invalid_territory_id_format");
+                    return false;
+                }
             case "upgrade":
                 // This would typically get the territory ID from the player's location
                 // For now, just use a random UUID
@@ -231,7 +250,8 @@ public class MarketCommand implements CommandExecutor, TabCompleter {
     private boolean handleAuctionCommand(Player player, String[] args) {
         if (args.length == 0) {
             // Open auction GUI
-            plugin.getMessageManager().sendMessage(player, "market.auction.opened");
+            plugin.getGUIManager().openAuctionGUI(player);
+            // plugin.getMessageManager().sendMessage(player, "market.auction.opened"); // GUIManager might send its own message
             return true;
         }
         

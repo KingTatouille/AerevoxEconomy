@@ -139,15 +139,29 @@ public class MarketGUI implements GUIManager.GUI {
             inventory.setItem(slot, null);
         }
         slotToListingId.clear();
-        
+
+        // Get total number of listings and calculate total pages
+        int totalListings = plugin.getMarketManager().getTotalListings();
+        this.totalPages = (int) Math.ceil((double) totalListings / LISTING_SLOTS.length);
+        if (this.totalPages == 0) {
+            this.totalPages = 1;
+        }
+        // Ensure currentPage is within valid bounds
+        if (currentPage >= totalPages) {
+            currentPage = totalPages -1;
+        }
+        if (currentPage < 0) {
+            currentPage = 0;
+        }
+
         // Get listings for the current page
-        List<MarketManager.Listing> listings = plugin.getMarketManager().getListings(currentPage, LISTING_SLOTS.length);
-        totalPages = (int) Math.ceil(plugin.getMarketManager().getTotalListings() / (double) LISTING_SLOTS.length);
-        if (totalPages < 1) totalPages = 1;
-        
+        List<MarketManager.MarketListing> listings = plugin.getMarketManager().getListings(currentPage, LISTING_SLOTS.length);
+
         // Display listings
-        for (int i = 0; i < Math.min(listings.size(), LISTING_SLOTS.length); i++) {
-            MarketManager.Listing listing = listings.get(i);
+        for (int i = 0; i < listings.size(); i++) {
+            if (i >= LISTING_SLOTS.length) break; // Should not happen if getListings respects pageSize
+            
+            MarketManager.MarketListing listing = listings.get(i);
             int slot = LISTING_SLOTS[i];
             
             // Create a copy of the item to display
@@ -203,11 +217,11 @@ public class MarketGUI implements GUIManager.GUI {
         slotToListingId.clear();
         
         // Get player's listings
-        List<MarketManager.Listing> listings = plugin.getMarketManager().getPlayerListings(player.getUniqueId());
+        List<MarketManager.MarketListing> listings = plugin.getMarketManager().getPlayerListings(player.getUniqueId());
         
         // Display listings
         for (int i = 0; i < Math.min(listings.size(), LISTING_SLOTS.length); i++) {
-            MarketManager.Listing listing = listings.get(i);
+            MarketManager.MarketListing listing = listings.get(i);
             int slot = LISTING_SLOTS[i];
             
             // Create a copy of the item to display
@@ -290,7 +304,7 @@ public class MarketGUI implements GUIManager.GUI {
             UUID listingId = slotToListingId.get(slot);
             
             // Check if we're in my listings view
-            MarketManager.Listing listing = plugin.getMarketManager().getListing(listingId);
+            MarketManager.MarketListing listing = plugin.getMarketManager().getListing(listingId);
             if (listing != null && listing.getSellerId().equals(player.getUniqueId())) {
                 // Cancel the listing
                 boolean success = plugin.getMarketManager().cancelListing(player, listingId);

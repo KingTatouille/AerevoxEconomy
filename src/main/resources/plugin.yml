@@ -1,6 +1,22 @@
 name: AerevoxEconomy
-version: '1.0'
-main: fr.mrbeams.aerevoxEconomy.AerevoxEconomy
+version: '1.0.0'
+main: com.aerevox.economy.AerevoxEconomy
 api-version: '1.21'
-load: STARTUP
-authors: [ MrBeams ]
+author: MrSnoof
+description: 'Système économique complet pour JuraMC'
+commands:
+  market:
+    description: Interface générale du marché
+    usage: /market <open|sell|buy|cancel|boost|annonce|stats|land|auction>
+    aliases: [shop]
+  trade:
+    description: Système d'échange entre joueurs
+    usage: /trade <send|accept|deny|add|remove|confirm|cancel> [joueur|itemId]
+    aliases: [troc, echange]
+  merchant:
+    description: Interaction avec le marchand ambulant
+    usage: /merchant <info|locate|buy|list> [offerId]
+  aerevoxeconomy:
+    description: Commandes administratives du plugin
+    usage: /aerevoxeconomy reload
+    aliases: [aeco]

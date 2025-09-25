@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.kyori.adventure.text.Component;
 
 /**
  * GUI for territorial markets
@@ -25,7 +26,7 @@ public class TerritorialMarketGUI implements GUIManager.GUI {
     private final Player player;
     private final UUID territoryId;
     private final Inventory inventory;
-    private final Map<Integer, UUID> slotToListingId;
+    private final Map<Integer, Integer> guiSlotToMarketSlot; // Maps GUI display slot to actual market slot key
     
     // Page system
     private int currentPage = 0;
@@ -50,7 +51,7 @@ public class TerritorialMarketGUI implements GUIManager.GUI {
         this.player = player;
         this.territoryId = territoryId;
         this.inventory = Bukkit.createInventory(null, INVENTORY_SIZE, plugin.getMessageManager().getMessage("territorial.gui.title"));
-        this.slotToListingId = new HashMap<>();
+        this.guiSlotToMarketSlot = new HashMap<>();
         
         initializeGUI();
     }
@@ -121,7 +122,7 @@ public class TerritorialMarketGUI implements GUIManager.GUI {
         infoLore.add(plugin.getMessageManager().getMessage("territorial.gui.info.level", 
                 Map.of("level", String.valueOf(market.getLevel()))));
         infoLore.add(plugin.getMessageManager().getMessage("territorial.gui.info.max_listings", 
-                Map.of("max", String.valueOf(level.getMaxListings()))));
+                Map.of("max", String.valueOf(level.getMaxSlots()))));
         infoLore.add(plugin.getMessageManager().getMessage("territorial.gui.info.tax_rate", 
                 Map.of("rate", String.format("%.1f%%", level.getTaxRate() * 100))));
         
@@ -171,7 +172,7 @@ public class TerritorialMarketGUI implements GUIManager.GUI {
                 upgradeLore.add(plugin.getMessageManager().getMessage("territorial.gui.upgrade_cost", 
                         Map.of("cost", plugin.getCurrencyManager().formatCurrency(nextLevel.getUpgradeCost()))));
                 upgradeLore.add(plugin.getMessageManager().getMessage("territorial.gui.upgrade_max_listings", 
-                        Map.of("max", String.valueOf(nextLevel.getMaxListings()))));
+                        Map.of("max", String.valueOf(nextLevel.getMaxSlots()))));
                 upgradeLore.add(plugin.getMessageManager().getMessage("territorial.gui.upgrade_tax_rate", 
                         Map.of("rate", String.format("%.1f%%", nextLevel.getTaxRate() * 100))));
                 
@@ -196,73 +197,84 @@ public class TerritorialMarketGUI implements GUIManager.GUI {
      * @param market The territorial market
      */
     private void displayListings(TerritorialMarketManager.TerritorialMarket market) {
-        // Clear existing listings
-        for (int slot : LISTING_SLOTS) {
-            inventory.setItem(slot, null);
+        // Clear existing listings from GUI slots and our tracking map
+        for (int guiSlot : LISTING_SLOTS) {
+            inventory.setItem(guiSlot, null);
         }
-        slotToListingId.clear();
-        
-        // Get listings for the current page
-        List<TerritorialMarketManager.TerritorialListing> listings = 
-                plugin.getTerritorialMarketManager().getMarketListings(territoryId, currentPage, LISTING_SLOTS.length);
-        totalPages = (int) Math.ceil(plugin.getTerritorialMarketManager().getTotalMarketListings(territoryId) / (double) LISTING_SLOTS.length);
+        guiSlotToMarketSlot.clear();
+
+        Map<Integer, TerritorialMarketManager.TerritorialListing> allMarketListings = market.getListings();
+        if (allMarketListings == null || allMarketListings.isEmpty()) {
+            totalPages = 1;
+            currentPage = 0;
+            // Optionally, display a message in the GUI that there are no listings
+            return;
+        }
+
+        // Create a list of entries to sort and paginate
+        List<Map.Entry<Integer, TerritorialMarketManager.TerritorialListing>> sortedListings = new ArrayList<>(allMarketListings.entrySet());
+        // Sort by market slot key for consistent display order
+        sortedListings.sort(Map.Entry.comparingByKey());
+
+        totalPages = (int) Math.ceil((double) sortedListings.size() / LISTING_SLOTS.length);
         if (totalPages < 1) totalPages = 1;
-        
-        // Display listings
-        for (int i = 0; i < Math.min(listings.size(), LISTING_SLOTS.length); i++) {
-            TerritorialMarketManager.TerritorialListing listing = listings.get(i);
-            int slot = LISTING_SLOTS[i];
-            
-            // Create a copy of the item to display
+        if (currentPage >= totalPages) currentPage = totalPages - 1;
+        if (currentPage < 0) currentPage = 0;
+
+        int startIndex = currentPage * LISTING_SLOTS.length;
+        int endIndex = Math.min(startIndex + LISTING_SLOTS.length, sortedListings.size());
+
+        List<Map.Entry<Integer, TerritorialMarketManager.TerritorialListing>> listingsOnPage = sortedListings.subList(startIndex, endIndex);
+
+        // Display listings for the current page
+        for (int i = 0; i < listingsOnPage.size(); i++) {
+            Map.Entry<Integer, TerritorialMarketManager.TerritorialListing> entry = listingsOnPage.get(i);
+            TerritorialMarketManager.TerritorialListing listing = entry.getValue();
+            int marketSlotKey = entry.getKey(); // This is the actual key in market.getListings()
+            int guiDisplaySlot = LISTING_SLOTS[i]; // This is the GUI slot where the item will be shown
+
             ItemStack displayItem = listing.getItem().clone();
             ItemMeta meta = displayItem.getItemMeta();
-            
+
             if (meta != null) {
-                // Add price and seller information to the lore
-                List<String> lore = meta.hasLore() ? meta.getLore() : new ArrayList<>();
-                if (lore == null) {
-                    lore = new ArrayList<>();
+                List<Component> loreComponents = new ArrayList<>();
+                if (meta.hasLore()) {
+                    List<Component> existingLore = meta.lore(); // new API to get List<Component>
+                    if (existingLore != null) {
+                        loreComponents.addAll(existingLore);
+                    }
                 }
-                
-                lore.add("");
-                
-                // Add seller information
+                loreComponents.add(Component.empty()); // Adds an empty line, equivalent to lore.add("")
+
                 String sellerName = Bukkit.getOfflinePlayer(listing.getSellerId()).getName();
                 if (sellerName == null) sellerName = "Unknown";
-                lore.add(plugin.getMessageManager().getMessage("territorial.gui.seller", Map.of("seller", sellerName)));
-                
-                // Add price information
-                String symbol = plugin.getConfigManager().getConfig().getString("currency.primary.symbol", "u26a1");
-                String currency = plugin.getConfigManager().getConfig().getString("currency.primary.name", "u00c9clats");
-                lore.add(plugin.getMessageManager().getMessage("territorial.gui.price", 
-                        Map.of("price", plugin.getCurrencyManager().formatCurrency(listing.getPrice()), 
+                loreComponents.add(Component.text(plugin.getMessageManager().getMessage("territorial.gui.seller", Map.of("seller", sellerName))));
+
+                String symbol = plugin.getConfigManager().getConfig().getString("currency.primary.symbol", "⚡");
+                String currency = plugin.getConfigManager().getConfig().getString("currency.primary.name", "Drachmes");
+                loreComponents.add(Component.text(plugin.getMessageManager().getMessage("territorial.gui.price",
+                        Map.of("price", plugin.getCurrencyManager().formatCurrency(listing.getPrice()),
                               "currency", currency,
-                              "symbol", symbol)));
-                
-                // Add tax information
-                TerritorialMarketManager.TerritorialMarketLevel level = 
-                        plugin.getTerritorialMarketManager().getMarketLevel(market.getLevel());
+                              "symbol", symbol))));
+
+                TerritorialMarketManager.TerritorialMarketLevel level = plugin.getTerritorialMarketManager().getMarketLevel(market.getLevel());
                 if (level != null) {
                     double taxAmount = listing.getPrice() * level.getTaxRate();
-                    lore.add(plugin.getMessageManager().getMessage("territorial.gui.tax", 
-                            Map.of("tax", plugin.getCurrencyManager().formatCurrency(taxAmount), 
-                                  "rate", String.format("%.1f%%", level.getTaxRate() * 100))));
+                    loreComponents.add(Component.text(plugin.getMessageManager().getMessage("territorial.gui.tax",
+                            Map.of("tax", plugin.getCurrencyManager().formatCurrency(taxAmount),
+                                  "rate", String.format("%.1f%%", level.getTaxRate() * 100)))));
                 }
-                
-                // Add click to buy/remove information
+
                 if (listing.getSellerId().equals(player.getUniqueId())) {
-                    lore.add(plugin.getMessageManager().getMessage("territorial.gui.click_to_remove"));
+                    loreComponents.add(Component.text(plugin.getMessageManager().getMessage("territorial.gui.click_to_remove")));
                 } else {
-                    lore.add(plugin.getMessageManager().getMessage("territorial.gui.click_to_buy"));
+                    loreComponents.add(Component.text(plugin.getMessageManager().getMessage("territorial.gui.click_to_buy")));
                 }
-                
-                meta.setLore(lore);
+                meta.lore(loreComponents); // new API to set List<Component>
                 displayItem.setItemMeta(meta);
             }
-            
-            // Add the item to the inventory
-            inventory.setItem(slot, displayItem);
-            slotToListingId.put(slot, listing.getId());
+            inventory.setItem(guiDisplaySlot, displayItem);
+            guiSlotToMarketSlot.put(guiDisplaySlot, marketSlotKey);
         }
     }
     
@@ -321,23 +333,25 @@ public class TerritorialMarketGUI implements GUIManager.GUI {
         }
         
         // Handle clicking on a listing
-        if (slotToListingId.containsKey(slot)) {
-            UUID listingId = slotToListingId.get(slot);
-            TerritorialMarketManager.TerritorialListing listing = 
-                    plugin.getTerritorialMarketManager().getListing(territoryId, listingId);
+        if (guiSlotToMarketSlot.containsKey(slot)) {
+            int marketItemSlot = guiSlotToMarketSlot.get(slot);
+            // Retrieve the market again to ensure its listings are current, though it might be redundant if initializeGUI() is always called after modifications.
+            // TerritorialMarketManager.TerritorialMarket currentMarket = plugin.getTerritorialMarketManager().getMarket(territoryId);
+            // if (currentMarket == null) return; // Market might have been removed
+            TerritorialMarketManager.TerritorialListing listing = market.getListings().get(marketItemSlot);
             
             if (listing != null) {
                 if (listing.getSellerId().equals(player.getUniqueId())) {
-                    // Remove the listing
-                    boolean success = plugin.getTerritorialMarketManager().removeListing(player, territoryId, listingId);
+                    // Player clicked their own listing: Remove it
+                    boolean success = plugin.getTerritorialMarketManager().removeListing(player, territoryId, marketItemSlot);
                     if (success) {
-                        initializeGUI();
+                        initializeGUI(); // Refresh GUI
                     }
                 } else {
-                    // Buy the listing
-                    boolean success = plugin.getTerritorialMarketManager().buyListing(player, territoryId, listingId);
+                    // Player clicked someone else's listing: Buy it
+                    boolean success = plugin.getTerritorialMarketManager().buyListing(player, territoryId, marketItemSlot);
                     if (success) {
-                        initializeGUI();
+                        initializeGUI(); // Refresh GUI
                     }
                 }
             }

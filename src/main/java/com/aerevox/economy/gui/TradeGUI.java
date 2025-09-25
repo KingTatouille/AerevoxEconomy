@@ -71,8 +71,8 @@ public class TradeGUI implements GUIManager.GUI {
         
         // Set up confirm buttons
         boolean isPlayer1 = trade.getPlayer1Id().equals(player.getUniqueId());
-        boolean playerConfirmed = isPlayer1 ? trade.isPlayer1Confirmed() : trade.isPlayer2Confirmed();
-        boolean otherConfirmed = isPlayer1 ? trade.isPlayer2Confirmed() : trade.isPlayer1Confirmed();
+        boolean playerConfirmed = trade.isConfirmed(player.getUniqueId());
+        boolean otherConfirmed = trade.isConfirmed(trade.getOtherPlayerId(player.getUniqueId()));
         
         // Your confirm button
         List<String> confirmLore = new ArrayList<>();

@@ -30,8 +30,6 @@ public class WanderingMerchantManager {
     private boolean isPresent;
     
     // Constants
-    private static final long MIN_VISIT_DURATION = 1800000; // 30 minutes in milliseconds
-    private static final long MAX_VISIT_DURATION = 3600000; // 1 hour in milliseconds
     private static final long MIN_ABSENCE_DURATION = 10800000; // 3 hours in milliseconds
     private static final long MAX_ABSENCE_DURATION = 21600000; // 6 hours in milliseconds
     
@@ -182,11 +180,28 @@ public class WanderingMerchantManager {
     }
     
     /**
+     * Check if the wandering merchant is ready to generate offers
+     * @return true if ready, false otherwise
+     */
+    private boolean isReadyToGenerateOffers() {
+        return plugin.getEconomyManager() != null && 
+               plugin.getEconomyManager().isPriceBookLoaded();
+    }
+    
+    /**
      * Handle merchant arrival
      */
     private void merchantArrival() {
         if (isPresent) {
             return; // Merchant is already present
+        }
+        
+        // Check if we're ready to generate offers
+        if (!isReadyToGenerateOffers()) {
+            plugin.getLogger().warning("[AerevoxEconomy] WanderingMerchant: Not ready to generate offers, delaying arrival.");
+            // Schedule another attempt in 30 seconds
+            plugin.getServer().getScheduler().runTaskLater(plugin, this::merchantArrival, 20L * 30L);
+            return;
         }
         
         isPresent = true;
@@ -203,8 +218,10 @@ public class WanderingMerchantManager {
         // Generate offers
         generateOffers();
         
-        // Calculate departure time
-        long visitDuration = MIN_VISIT_DURATION + random.nextLong(MAX_VISIT_DURATION - MIN_VISIT_DURATION);
+        // Calculate departure time using configuration values
+        long minVisitDuration = plugin.getConfigManager().getConfig().getLong("market.wandering_merchant.min_visit_duration", 30) * 60000L; // Convert minutes to milliseconds
+        long maxVisitDuration = plugin.getConfigManager().getConfig().getLong("market.wandering_merchant.max_visit_duration", 120) * 60000L; // Convert minutes to milliseconds
+        long visitDuration = minVisitDuration + random.nextLong(maxVisitDuration - minVisitDuration);
         departureTime = System.currentTimeMillis() + visitDuration;
         
         // Schedule departure
@@ -214,6 +231,20 @@ public class WanderingMerchantManager {
         // Announce arrival
         String announcement = plugin.getMessageManager().getMessage("market.wandering_merchant.arrival");
         plugin.getServer().broadcastMessage(announcement);
+        
+        // Send Discord notification
+        if (plugin.getDiscordManager().isEnabled()) {
+            String worldName = currentLocation.getWorld().getName();
+            int x = currentLocation.getBlockX();
+            int y = currentLocation.getBlockY();
+            int z = currentLocation.getBlockZ();
+            
+            String discordMessage = "**Le marchand itinérant est arrivé!** \n" +
+                    "Localisation: " + worldName + " à x:" + x + ", y:" + y + ", z:" + z + "\n" +
+                    "Il restera pendant " + (departureTime - System.currentTimeMillis()) / 60000 + " minutes.";
+            
+            plugin.getDiscordManager().sendMerchantMessage(discordMessage);
+        }
         
         // Save merchant data
         saveMerchantData();
@@ -234,6 +265,14 @@ public class WanderingMerchantManager {
         String announcement = plugin.getMessageManager().getMessage("market.wandering_merchant.departure");
         plugin.getServer().broadcastMessage(announcement);
         
+        // Send Discord notification
+        if (plugin.getDiscordManager().isEnabled()) {
+            String discordMessage = "**Le marchand itinérant est parti!** \n" +
+                    "Il reviendra dans " + (nextArrivalTime - System.currentTimeMillis()) / 60000 + " minutes.";
+            
+            plugin.getDiscordManager().sendMerchantMessage(discordMessage);
+        }
+        
         // Schedule next arrival
         scheduleNextArrival();
         
@@ -246,6 +285,12 @@ public class WanderingMerchantManager {
      */
     private void generateOffers() {
         offers.clear();
+        
+        // Check if price book is loaded before generating offers
+        if (!plugin.getEconomyManager().isPriceBookLoaded()) {
+            plugin.getLogger().warning("[AerevoxEconomy] WanderingMerchant: Cannot generate offers - price book is not loaded yet.");
+            return;
+        }
         
         // Get offer count from config
         int minOffers = plugin.getConfigManager().getConfig().getInt("market.wandering_merchant.min_offers", 3);
@@ -277,7 +322,7 @@ public class WanderingMerchantManager {
         ItemStack item = createSpecialItem(material);
         
         // Calculate price (slightly higher than recommended)
-        double basePrice = plugin.getEconomyManager().getRecommendedPrice(material.name());
+        double basePrice = plugin.getEconomyManager().getRecommendedPrice(material);
         double priceMultiplier = 1.1 + (random.nextDouble() * 0.3); // 1.1x to 1.4x
         double price = basePrice * priceMultiplier;
         
@@ -313,22 +358,40 @@ public class WanderingMerchantManager {
         offers.put(offer.getId(), offer);
     }
     
+
     /**
-     * Get a random material from the price book
-     * @return Random material
+     * Get a random material from the EconomyManager's price list
+     * @return Random material, or DIAMOND as a fallback
      */
     private Material getRandomMaterial() {
-        List<String> materials = new ArrayList<>(plugin.getEconomyManager().getPriceBook().keySet());
-        if (materials.isEmpty()) {
-            return Material.DIAMOND; // Fallback
+        // Ensure the EconomyManager is properly initialized
+        if (plugin.getEconomyManager() == null) {
+            plugin.getLogger().warning("[AerevoxEconomy] WanderingMerchant: EconomyManager is null. Using DIAMOND as fallback.");
+            return Material.DIAMOND;
         }
         
-        String materialName = materials.get(random.nextInt(materials.size()));
-        try {
-            return Material.valueOf(materialName);
-        } catch (IllegalArgumentException e) {
-            return Material.DIAMOND; // Fallback
+        // Check if price book is loaded
+        if (!plugin.getEconomyManager().isPriceBookLoaded()) {
+            plugin.getLogger().warning("[AerevoxEconomy] WanderingMerchant: Price book is not loaded yet. Using DIAMOND as fallback.");
+            return Material.DIAMOND;
         }
+        
+        // Get the material price map
+        Map<Material, ?> materialPriceMap = plugin.getEconomyManager().getMaterialPrices(); 
+        
+        if (materialPriceMap == null || materialPriceMap.isEmpty()) {
+            plugin.getLogger().warning("[AerevoxEconomy] WanderingMerchant: EconomyManager's price map is empty or null. Using DIAMOND as fallback.");
+            return Material.DIAMOND; 
+        }
+        
+        List<Material> availableMaterials = new ArrayList<>(materialPriceMap.keySet());
+        if (availableMaterials.isEmpty()) { 
+            plugin.getLogger().warning("[AerevoxEconomy] WanderingMerchant: No materials available from EconomyManager's price map. Using DIAMOND as fallback.");
+            return Material.DIAMOND;
+        }
+        
+        // Return a random material from the list
+        return availableMaterials.get(random.nextInt(availableMaterials.size()));
     }
     
     /**
@@ -428,7 +491,7 @@ public class WanderingMerchantManager {
             // Primary currency
             if (!plugin.getCurrencyManager().removePrimaryCurrency(player, offer.getPrice())) {
                 Map<String, String> placeholders = plugin.getMessageManager().createPlaceholderMap();
-                placeholders.put("currency", plugin.getConfigManager().getConfig().getString("currency.primary.name", "Éclats"));
+                placeholders.put("currency", plugin.getConfigManager().getConfig().getString("currency.primary.name", "Drachmes"));
                 placeholders.put("missing", plugin.getCurrencyManager().formatCurrency(offer.getPrice() - plugin.getCurrencyManager().getBalance(player).getPrimaryBalance()));
                 placeholders.put("symbol", plugin.getConfigManager().getConfig().getString("currency.primary.symbol", "⚡"));
                 plugin.getMessageManager().sendMessage(player, "currency.not_enough", placeholders);

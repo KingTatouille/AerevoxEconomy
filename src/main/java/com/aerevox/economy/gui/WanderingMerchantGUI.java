@@ -141,7 +141,7 @@ public class WanderingMerchantGUI implements GUIManager.GUI {
                                   "symbol", symbol)));
                 } else {
                     String symbol = plugin.getConfigManager().getConfig().getString("currency.primary.symbol", "⚡");
-                    String currency = plugin.getConfigManager().getConfig().getString("currency.primary.name", "Éclats");
+                    String currency = plugin.getConfigManager().getConfig().getString("currency.primary.name", "Drachmes");
                     lore.add(plugin.getMessageManager().getMessage("merchant.gui.price", 
                             Map.of("price", plugin.getCurrencyManager().formatCurrency(offer.getPrice()), 
                                   "currency", currency,

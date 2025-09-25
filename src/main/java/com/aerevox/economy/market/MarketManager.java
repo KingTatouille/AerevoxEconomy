@@ -369,6 +369,46 @@ public class MarketManager {
      * @param playerId UUID of the player
      * @return List of player's market listings
      */
+    /**
+     * Get a paginated list of all listings in the market.
+     * @param page The page number (0-indexed).
+     * @param pageSize The number of listings per page.
+     * @return List of market listings for the specified page.
+     */
+    public List<MarketListing> getListings(int page, int pageSize) {
+        if (page < 0 || pageSize <= 0) {
+            return new ArrayList<>(); // Or throw an IllegalArgumentException
+        }
+        int startIndex = page * pageSize;
+        if (startIndex >= globalListings.size()) {
+            return new ArrayList<>(); // Page out of bounds
+        }
+        int endIndex = Math.min(startIndex + pageSize, globalListings.size());
+        return globalListings.subList(startIndex, endIndex);
+    }
+
+    /**
+     * Get the total number of global listings in the market.
+     * @return The total number of listings.
+     */
+    public int getTotalListings() {
+        return globalListings.size();
+    }
+
+    /**
+     * Get a specific listing by its ID.
+     * @param listingId The UUID of the listing.
+     * @return The MarketListing if found, otherwise null.
+     */
+    public MarketListing getListing(UUID listingId) {
+        for (MarketListing listing : globalListings) {
+            if (listing.getId().equals(listingId)) {
+                return listing;
+            }
+        }
+        return null; // Listing not found
+    }
+
     public List<MarketListing> getPlayerListings(UUID playerId) {
         if (playerListings.containsKey(playerId)) {
             return new ArrayList<>(playerListings.get(playerId));
@@ -512,7 +552,7 @@ public class MarketManager {
     /**
      * Utility class for serializing and deserializing ItemStacks
      */
-    private static class ItemSerializer {
+    static class ItemSerializer {
         // These methods would normally use Base64 encoding/decoding to serialize/deserialize ItemStacks
         // For simplicity, we're just using placeholder methods here
         

@@ -81,7 +81,7 @@ public class CurrencyManager {
             conversionRate = baseRate * (1 + fluctuation);
             
             // Announce new rate to online players
-            String primaryName = plugin.getConfigManager().getConfig().getString("currency.primary.name", "Éclats");
+            String primaryName = plugin.getConfigManager().getConfig().getString("currency.primary.name", "Drachmes");
             String premiumName = plugin.getConfigManager().getConfig().getString("currency.premium.name", "Gemmes");
             
             plugin.getServer().broadcastMessage(
@@ -262,6 +262,19 @@ public class CurrencyManager {
      */
     public String formatCurrency(double amount) {
         return String.format("%,.0f", amount);
+    }
+    
+    /**
+     * Reload currency data from config
+     */
+    public void reload() {
+        // Reload conversion rate from config
+        FileConfiguration config = plugin.getConfigManager().getConfig();
+        this.conversionRate = config.getDouble("currency.primary.conversion_rate", 10000);
+        
+        // Reload player balances
+        playerBalances.clear();
+        loadPlayerBalances();
     }
     
     /**

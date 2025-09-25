@@ -222,7 +222,7 @@ public class TerritorialMarketManager {
         // Check if player has enough money
         if (!plugin.getCurrencyManager().removePrimaryCurrency(player, upgradeCost)) {
             Map<String, String> placeholders = plugin.getMessageManager().createPlaceholderMap();
-            placeholders.put("currency", plugin.getConfigManager().getConfig().getString("currency.primary.name", "Éclats"));
+            placeholders.put("currency", plugin.getConfigManager().getConfig().getString("currency.primary.name", "Drachmes"));
             placeholders.put("missing", plugin.getCurrencyManager().formatCurrency(upgradeCost - plugin.getCurrencyManager().getBalance(player).getPrimaryBalance()));
             placeholders.put("symbol", plugin.getConfigManager().getConfig().getString("currency.primary.symbol", "⚡"));
             plugin.getMessageManager().sendMessage(player, "currency.not_enough", placeholders);
@@ -384,7 +384,7 @@ public class TerritorialMarketManager {
         // Check if player has enough money
         if (!plugin.getCurrencyManager().removePrimaryCurrency(player, totalPrice)) {
             Map<String, String> placeholders = plugin.getMessageManager().createPlaceholderMap();
-            placeholders.put("currency", plugin.getConfigManager().getConfig().getString("currency.primary.name", "Éclats"));
+            placeholders.put("currency", plugin.getConfigManager().getConfig().getString("currency.primary.name", "Drachmes"));
             placeholders.put("missing", plugin.getCurrencyManager().formatCurrency(totalPrice - plugin.getCurrencyManager().getBalance(player).getPrimaryBalance()));
             placeholders.put("symbol", plugin.getConfigManager().getConfig().getString("currency.primary.symbol", "⚡"));
             plugin.getMessageManager().sendMessage(player, "currency.not_enough", placeholders);

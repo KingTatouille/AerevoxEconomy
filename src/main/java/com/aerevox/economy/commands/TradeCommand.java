@@ -1,5 +1,7 @@
 package com.aerevox.economy.commands;
 
+import org.bukkit.inventory.ItemStack;
+
 import com.aerevox.economy.AerevoxEconomy;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
@@ -156,7 +158,14 @@ public class TradeCommand implements CommandExecutor, TabCompleter {
         
         try {
             int slot = Integer.parseInt(args[0]);
-            boolean success = plugin.getTradeManager().addItemToTrade(player, slot);
+            ItemStack itemToAdd = player.getInventory().getItem(slot);
+
+            if (itemToAdd == null) {
+                plugin.getMessageManager().sendMessage(player, "&cIl n'y a aucun objet dans cet emplacement.");
+                return false;
+            }
+
+            boolean success = plugin.getTradeManager().addItemToTrade(player, itemToAdd);
             return success;
         } catch (NumberFormatException e) {
             plugin.getMessageManager().sendMessage(player, "trade.add.invalid_slot");

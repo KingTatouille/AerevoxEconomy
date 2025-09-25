@@ -25,6 +25,11 @@ public class ConfigManager {
     }
 
     public void loadConfigs() {
+        // Créer le dossier du plugin s'il n'existe pas
+        if (!plugin.getDataFolder().exists()) {
+            plugin.getDataFolder().mkdirs();
+        }
+        
         // Load main config
         configFile = new File(plugin.getDataFolder(), "config.yml");
         if (!configFile.exists()) {
@@ -48,10 +53,17 @@ public class ConfigManager {
                 // Initialize with default values
                 initializePriceBook();
             } catch (IOException e) {
-                plugin.getLogger().severe("Impossible de cru00e9er le fichier pricebook.yml: " + e.getMessage());
+                plugin.getLogger().severe("Impossible de créer le fichier pricebook.yml: " + e.getMessage());
+            }
+        } else {
+            // Load existing price book
+            priceBookConfig = YamlConfiguration.loadConfiguration(priceBookFile);
+            // Check if the file is empty or doesn't have categories
+            if (!priceBookConfig.contains("categories") || priceBookConfig.getConfigurationSection("categories") == null) {
+                plugin.getLogger().info("Price book is empty or corrupted, reinitializing...");
+                initializePriceBook();
             }
         }
-        priceBookConfig = YamlConfiguration.loadConfiguration(priceBookFile);
 
         // Create data config if it doesn't exist
         dataFile = new File(plugin.getDataFolder(), "data.yml");
@@ -60,10 +72,13 @@ public class ConfigManager {
                 dataFile.getParentFile().mkdirs();
                 dataFile.createNewFile();
             } catch (IOException e) {
-                plugin.getLogger().severe("Impossible de cru00e9er le fichier data.yml: " + e.getMessage());
+                plugin.getLogger().severe("Impossible de créer le fichier data.yml: " + e.getMessage());
             }
         }
         dataConfig = YamlConfiguration.loadConfiguration(dataFile);
+        
+        // Save all configs to ensure they are properly written
+        saveAllConfigs();
     }
 
     private void initializePriceBook() {
@@ -160,5 +175,27 @@ public class ConfigManager {
 
     public void reloadConfigs() {
         loadConfigs();
+    }
+    
+    /**
+     * Force reload all configurations and ensure they are properly saved
+     */
+    public void forceReloadConfigs() {
+        plugin.getLogger().info("Force reloading all configurations...");
+        
+        // Reload all configs
+        loadConfigs();
+        
+        // Force save all configs
+        saveAllConfigs();
+        
+        plugin.getLogger().info("All configurations reloaded and saved successfully");
+    }
+
+    private void saveAllConfigs() {
+        saveConfig();
+        saveMessagesConfig();
+        savePriceBookConfig();
+        saveDataConfig();
     }
 }

@@ -262,6 +262,39 @@ public class AuctionManager {
             }
         }
         
+        // Send Discord notification about auction result
+        if (plugin.getDiscordManager().isEnabled()) {
+            String itemName = auction.getItem().getType().name();
+            String itemDisplayName = auction.getItem().hasItemMeta() && auction.getItem().getItemMeta().hasDisplayName() ? 
+                    auction.getItem().getItemMeta().getDisplayName() : itemName;
+            
+            StringBuilder discordMessage = new StringBuilder();
+            
+            if (auction.getHighestBidderId() != null) {
+                // Auction was won
+                String winnerName = plugin.getServer().getOfflinePlayer(auction.getHighestBidderId()).getName();
+                String sellerName = plugin.getServer().getOfflinePlayer(auction.getSellerId()).getName();
+                
+                discordMessage.append("**Enchère terminée!** \n")
+                        .append("Item: ").append(itemDisplayName).append("\n")
+                        .append("Prix final: ").append(plugin.getCurrencyManager().formatCurrency(auction.getCurrentPrice()))
+                        .append(" ").append(plugin.getConfigManager().getConfig().getString("currency.primary.symbol", "⚡")).append("\n")
+                        .append("Gagnant: ").append(winnerName).append("\n")
+                        .append("Vendeur: ").append(sellerName);
+            } else {
+                // No bids
+                String sellerName = plugin.getServer().getOfflinePlayer(auction.getSellerId()).getName();
+                
+                discordMessage.append("**Enchère expirée sans offre!** \n")
+                        .append("Item: ").append(itemDisplayName).append("\n")
+                        .append("Prix de départ: ").append(plugin.getCurrencyManager().formatCurrency(auction.getStartingPrice()))
+                        .append(" ").append(plugin.getConfigManager().getConfig().getString("currency.primary.symbol", "⚡")).append("\n")
+                        .append("Vendeur: ").append(sellerName);
+            }
+            
+            plugin.getDiscordManager().sendAuctionMessage(discordMessage.toString());
+        }
+        
         // Remove the auction
         removeAuction(auction);
     }
@@ -325,7 +358,7 @@ public Auction createAuction(Player seller, ItemStack item, double startingPrice
     if (!plugin.getCurrencyManager().removePrimaryCurrency(seller, listingFee)) {
         // Not enough money to pay listing fee
         Map<String, String> placeholders = plugin.getMessageManager().createPlaceholderMap();
-        placeholders.put("currency", plugin.getConfigManager().getConfig().getString("currency.primary.name", "Éclats"));
+        placeholders.put("currency", plugin.getConfigManager().getConfig().getString("currency.primary.name", "Drachmes"));
         placeholders.put("missing", plugin.getCurrencyManager().formatCurrency(listingFee - plugin.getCurrencyManager().getBalance(seller).getPrimaryBalance()));
         placeholders.put("symbol", plugin.getConfigManager().getConfig().getString("currency.primary.symbol", "⚡"));
         plugin.getMessageManager().sendMessage(seller, "currency.not_enough", placeholders);
@@ -471,7 +504,7 @@ public boolean placeBid(Player bidder, UUID auctionId, double bidAmount) {
     if (!plugin.getCurrencyManager().removePrimaryCurrency(bidder, bidAmount)) {
         // Not enough money
         Map<String, String> placeholders = plugin.getMessageManager().createPlaceholderMap();
-        placeholders.put("currency", plugin.getConfigManager().getConfig().getString("currency.primary.name", "Éclats"));
+        placeholders.put("currency", plugin.getConfigManager().getConfig().getString("currency.primary.name", "Drachmes"));
         placeholders.put("missing", plugin.getCurrencyManager().formatCurrency(bidAmount - plugin.getCurrencyManager().getBalance(bidder).getPrimaryBalance()));
         placeholders.put("symbol", plugin.getConfigManager().getConfig().getString("currency.primary.symbol", "⚡"));
         plugin.getMessageManager().sendMessage(bidder, "currency.not_enough", placeholders);
@@ -555,6 +588,26 @@ public List<Auction> getAllAuctions() {
         }
     }
     
+    return result;
+}
+
+/**
+ * Get all active auctions where the player has placed a bid.
+ * @param playerId UUID of the player
+ * @return List of auctions the player has bid on
+ */
+public List<Auction> getAuctionsWithPlayerBids(UUID playerId) {
+    List<Auction> result = new ArrayList<>();
+    for (Auction auction : auctions.values()) { // Iterate through all known auctions
+        if (auction.getEndTime() <= System.currentTimeMillis()) { // Skip ended auctions
+            continue;
+        }
+        Map<UUID, Double> bidsOnThisAuction = playerBids.get(auction.getId());
+        if (bidsOnThisAuction != null && bidsOnThisAuction.containsKey(playerId)) {
+            result.add(auction);
+        }
+    }
+    // Consider sorting auctions, perhaps by time remaining or item name.
     return result;
 }
 
