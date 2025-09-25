@@ -1,0 +1,6 @@
+name: AerevoxEconomy
+version: '1.0'
+main: fr.mrbeams.aerevoxEconomy.AerevoxEconomy
+api-version: '1.21'
+load: STARTUP
+authors: [ MrBeams ]
